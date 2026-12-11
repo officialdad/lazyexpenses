@@ -92,6 +92,8 @@ SUBS = [
 ]
 NOVATEL_NEW_PRICE = 149.00      # tier step for the last 4 months
 
+RHB_OVERPAY = 60.00   # what RHB's month-before-newest statement closes in credit by; see build()
+
 CREEP_CAT = "F&B"
 CREEP_MERCHANTS = [("rhb", "0007", "DEMO BUBBLE TEA CAFE"), ("rhb", "0007", "WARUNG DEMO NASI")]
 
@@ -187,13 +189,25 @@ def build(n_months, seed):
 
     # bill payments, sized to keep the running balance sane rather than to reconcile —
     # the recon rows below are derived from whatever these actually come out as.
+    balance = {b: v[2] for b, v in BANKS.items()}
     for ym in months:
         for bank, (last4s, _, _) in BANKS.items():
-            paid = sum(t["amount"] for t in txns
-                       if t["bank"] == bank and t["statement_month"] == ym
-                       and t["type"] == "debit" and not t["_excl"])
+            rows = [t for t in txns if t["bank"] == bank and t["statement_month"] == ym]
+            paid = sum(t["amount"] for t in rows if t["type"] == "debit" and not t["_excl"])
+            balance[bank] += paid - sum(t["amount"] for t in rows if t["type"] == "credit")
+            payment = round(paid * rng.uniform(0.80, 0.95), 2)
+            # RHB overpays the month before the newest one, so that statement closes in
+            # credit and the newest one opens in credit. Both balances then carry RHB's
+            # trailing " CR", which parse.py must read as negative or the bill shows the
+            # credit as money owed. Nothing is paid against a credit, so the newest RHB
+            # statement is a bill again and the demo's bills panel keeps all six banks.
+            if bank == "rhb" and len(months) >= 2 and ym == months[-2]:
+                payment = round(balance[bank] + RHB_OVERPAY, 2)
+            elif bank == "rhb" and len(months) >= 2 and ym == months[-1]:
+                continue
+            balance[bank] -= payment
             add(bank, last4s[0], ym, "PAYMENT - THANK YOU DEMO", "Transfers/Payments",
-                paid * rng.uniform(0.80, 0.95), credit=True)
+                payment, credit=True)
 
     return months, txns
 
@@ -463,9 +477,14 @@ def _hsbc(r, rows):
     return s.pdf()
 
 
+def _rhb_bal(v):
+    """RHB prints a credit balance unsigned, followed by a separate " CR" token."""
+    return f"{_money(-v)} CR" if v < 0 else _money(v)
+
+
 def _rhb(r, rows):
     """RHB puts the due date on the line BELOW its label and in dd/mm/yyyy, and labels
-    both balances bilingually."""
+    both balances bilingually. A balance in credit carries a trailing " CR"."""
     s = _Sheet()
     s.line((X_L, "RHB BANK DEMO BERHAD"))
     s.gap()
@@ -474,11 +493,11 @@ def _rhb(r, rows):
     s.line((X_L, _dmy4(r["due"])))
     s.line((X_L, "CARD NO 1234-5678-9012-0007"))
     s.gap()
-    s.line((X_L, "OPENING BALANCE / BAKI MULA"), (X_AMT, _money(r["prev"])))
+    s.line((X_L, "OPENING BALANCE / BAKI MULA"), (X_AMT, _rhb_bal(r["prev"])))
     for t in rows:
         s.line((X_L, f'{_dmon(t["post_date"])} {_dmon(t["txn_date"])}'),
                (X_DESC, t["description"]), (X_AMT, _amt(t), 1.0))
-    s.line((X_L, "Outstanding Balance / Baki Terkini"), (X_AMT, _money(r["cur"])))
+    s.line((X_L, "Outstanding Balance / Baki Terkini"), (X_AMT, _rhb_bal(r["cur"])))
     return s.pdf()
 
 
