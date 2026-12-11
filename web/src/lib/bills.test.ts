@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { daysUntil, sortBills, URGENT_DAYS } from './bills';
+import { daysUntil, owes, sortBills, URGENT_DAYS } from './bills';
 import type { Bill } from './types';
 
 const bill = (bank: string, due: string | null, bal: number | null = 100): Bill => ({
@@ -57,5 +57,23 @@ describe('sortBills', () => {
   });
   it('defaults paid=false when no paidKeys passed (back-compat)', () => {
     expect(sortBills([bill('a', '2026-06-25')], '2026-06-22')[0].paid).toBe(false);
+  });
+
+  // A credit statement still carries a due date: HSBC prints its balance as 0.00, CIMB with CR.
+  it('never marks a zero or credit balance urgent, and sinks it below bills that are owed', () => {
+    const bills = [bill('hsbc', '2026-06-23', 0), bill('cimb', '2026-06-17', -15), bill('sc', '2026-06-30')];
+    const out = sortBills(bills, '2026-06-22');
+    expect(out.map((b) => b.bank)).toEqual(['sc', 'cimb', 'hsbc']);
+    expect(out.filter((b) => b.urgent)).toEqual([]);
+    expect(out.map((b) => b.owed)).toEqual([true, false, false]);
+  });
+});
+
+describe('owes', () => {
+  it('is false only for a known zero or negative balance', () => {
+    expect(owes(bill('a', '2026-06-23', 0))).toBe(false);
+    expect(owes(bill('a', '2026-06-23', -0.01))).toBe(false);
+    expect(owes(bill('a', '2026-06-23', 0.01))).toBe(true);
+    expect(owes(bill('a', '2026-06-23', null))).toBe(true);
   });
 });
