@@ -196,10 +196,63 @@ for (const vp of widths) {
   await ctx.close();
 }
 
+// Card-money targets on a phone: a copy or pay button must be 44x44 as its own box, own
+// every point of that box, and sit 8px clear of the next one. A copy icon in Use next
+// used to grow a 46px hit area on 28px rows, so a tap on the lower half of one card's
+// icon copied the NEXT card's number. Sampled with elementFromPoint, the way a tap lands,
+// because a box that looks right can still lose its lower half to a later sibling.
+const MONEY_TARGETS = '.cardcopy, .paybtn, .pickrow.act';
+const phoneWidths = [360, 390, 430];
+for (const width of phoneWidths) {
+  const ctx = await b.newContext({ viewport: { width, height: 800 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  for (const url of ['/', '/fees']) {
+    await page.goto(base + url, { waitUntil: 'networkidle' });
+    await waitReady(page);
+    await page.waitForTimeout(400);
+    const found = await page.evaluate(async (sel) => {
+      const vis = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      const els = [...document.querySelectorAll(sel)].filter(vis);
+      const name = (el) => el.getAttribute('aria-label') || el.textContent.trim();
+      const out = { count: els.length, bad: [] };
+      for (const el of els) {
+        el.scrollIntoView({ block: 'center' });
+        await new Promise((r) => requestAnimationFrame(r));
+        const r = el.getBoundingClientRect();
+        if (r.width < 43.5 || r.height < 43.5) out.bad.push(`${name(el)}: ${r.width.toFixed(1)}x${r.height.toFixed(1)} under 44x44`);
+        // Every point of the button's own box must resolve to the button itself.
+        let lost = 0, total = 0, thief = '';
+        for (let y = r.top + 1; y < r.bottom - 1; y += 2)
+          for (let x = r.left + 1; x < r.right - 1; x += 2) {
+            total++;
+            const hit = document.elementFromPoint(x, y)?.closest(sel);
+            if (hit !== el) {
+              lost++;
+              if (hit) thief = name(hit);
+            }
+          }
+        if (lost) out.bad.push(`${name(el)}: ${lost}/${total} points go to ${thief || 'something else'}`);
+        // The tap just outside the button must not land on ANOTHER card's target.
+        for (const [x, y] of [[r.left + r.width / 2, r.top - 4], [r.left + r.width / 2, r.bottom + 4]]) {
+          const hit = document.elementFromPoint(x, y)?.closest(sel);
+          if (hit && hit !== el) out.bad.push(`${name(el)}: 4px outside lands on ${name(hit)}, gap under 8px`);
+        }
+      }
+      return out;
+    }, MONEY_TARGETS);
+    if (!found.count) issues.push(`[${width}] ${url}: no card-money targets found (${MONEY_TARGETS})`);
+    for (const m of found.bad) issues.push(`[${width}] ${url}: TARGET ${m}`);
+  }
+  await ctx.close();
+}
+
 await b.close();
 if (issues.length) {
   console.log('ISSUES:\n' + issues.join('\n'));
   process.exit(1);
 } else {
-  console.log('AUDIT OK: no overflow / sub-11px text / console errors at 390/834/1440 across all routes');
+  console.log('AUDIT OK: no overflow / sub-11px text / console errors at 390/834/1440 across all routes, and card-money targets are 44px and clear of each other at 360/390/430');
 }

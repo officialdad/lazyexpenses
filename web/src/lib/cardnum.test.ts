@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { copyToClipboard } from './cardnum';
+import { amountForClipboard, cardsOfBank, copyToClipboard, groupDigits } from './cardnum';
 
 function setClipboard(value: unknown) {
   Object.defineProperty(navigator, 'clipboard', { value, configurable: true });
@@ -41,5 +41,21 @@ describe('copyToClipboard', () => {
       .fn()
       .mockReturnValue(false);
     expect(await copyToClipboard('x')).toBe(false);
+  });
+});
+
+describe('clipboard text', () => {
+  it('groups a card number in fours, so the toast reads like the card', () => {
+    expect(groupDigits('1234567890120003')).toBe('1234 5678 9012 0003');
+    expect(groupDigits('1234-5678-9012-0003')).toBe('1234 5678 9012 0003');
+  });
+  it('writes an amount as a bank app field takes it: no RM, no comma', () => {
+    expect(amountForClipboard(4197.06)).toBe('4197.06');
+    expect(amountForClipboard(1200)).toBe('1200.00');
+  });
+  it('lists every card of one bank, and only that bank', () => {
+    const cards = ['alliance·0005', 'cimb·0002', 'cimb·0003', 'hsbc·0006'];
+    expect(cardsOfBank('cimb', cards)).toEqual(['cimb·0002', 'cimb·0003']);
+    expect(cardsOfBank('sc', cards)).toEqual([]);
   });
 });

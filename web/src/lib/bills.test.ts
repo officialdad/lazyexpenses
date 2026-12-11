@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { daysUntil, owes, sortBills, URGENT_DAYS } from './bills';
+import { daysUntil, dueText, owes, sortBills, URGENT_DAYS } from './bills';
 import type { Bill } from './types';
 
 const bill = (bank: string, due: string | null, bal: number | null = 100): Bill => ({
@@ -55,6 +55,17 @@ describe('sortBills', () => {
     expect(out[0].days).toBe(-5);
     expect(out[0].urgent).toBe(false);
   });
+  // A Mark paid used to sink its row at once, sliding the next card's bill under the
+  // thumb: a quick second tap then marked the wrong card. A held key sorts by its old state.
+  it('keeps a just-toggled bill in its slot while it is held, and still reports it paid', () => {
+    const bills = [bill('cimb', '2026-06-25'), bill('rhb', '2026-06-28')];
+    const paidNow = new Set(['cimb|2026-06']);
+    const held = new Map([['cimb|2026-06', false]]);
+    const out = sortBills(bills, '2026-06-22', paidNow, held);
+    expect(out.map((b) => b.bank)).toEqual(['cimb', 'rhb']);
+    expect(out[0].paid).toBe(true);
+    expect(sortBills(bills, '2026-06-22', paidNow).map((b) => b.bank)).toEqual(['rhb', 'cimb']);
+  });
   it('defaults paid=false when no paidKeys passed (back-compat)', () => {
     expect(sortBills([bill('a', '2026-06-25')], '2026-06-22')[0].paid).toBe(false);
   });
@@ -75,5 +86,18 @@ describe('owes', () => {
     expect(owes(bill('a', '2026-06-23', -0.01))).toBe(false);
     expect(owes(bill('a', '2026-06-23', 0.01))).toBe(true);
     expect(owes(bill('a', '2026-06-23', null))).toBe(true);
+  });
+});
+
+describe('dueText', () => {
+  const row = (b: Bill, paid: string[] = []) => sortBills([b], '2026-06-22', new Set(paid))[0];
+  it('says what the Bills due row says', () => {
+    expect(dueText(row(bill('a', '2026-06-25')))).toBe('due 2026-06-25 · 3d');
+    expect(dueText(row(bill('a', '2026-06-22')))).toBe('due today');
+    expect(dueText(row(bill('a', '2026-06-20')))).toBe('Overdue');
+    expect(dueText(row(bill('a', null)))).toBe('no due date');
+    expect(dueText(row(bill('a', '2026-06-20'), ['a|2026-06']))).toBe('Paid');
+    expect(dueText(row(bill('a', '2026-06-25', -5)))).toBe('In credit');
+    expect(dueText(row(bill('a', '2026-06-25', 0)))).toBe('Nothing to pay');
   });
 });
