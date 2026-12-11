@@ -40,9 +40,9 @@
           <span class="shrink-0" style="color:{bankColor(bankOf(cf.card))}"><Icon name={CARD_ICON} size={20} /></span>
 
           <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-1">
+            <div class="flex items-center gap-2">
               <span class="truncate font-bold" style="color:var(--text)">{prettyCard(cf.card)}</span>
-              <CardCopy card={cf.card} size={14} />
+              <CardCopy card={cf.card} />
             </div>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] tnum mt-1">
               <span class="inline-flex items-center gap-1" style="color:{cf.late > 0 ? RED : GREEN}">

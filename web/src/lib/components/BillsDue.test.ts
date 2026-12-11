@@ -5,6 +5,7 @@ import type { Bill } from '$lib/types';
 import { app } from '$lib/data';
 import { push } from '$lib/push.svelte';
 import { paid } from '$lib/paid.svelte';
+import { sheet, closeSheet } from '$lib/paysheet.svelte';
 
 const bill = (bank: string, due: string | null, bal: number | null = 100): Bill => ({
   bank,
@@ -50,7 +51,7 @@ describe('BillsDue', () => {
   });
 
   // A statement in credit still prints a due date; it must not read as a bill to pay.
-  it('shows a zero or credit balance as nothing to pay: no red, no Overdue, no Mark paid', () => {
+  it('shows a zero or credit balance as nothing to pay: no red, no Overdue, no Pay', () => {
     const { container } = render(BillsDue, {
       props: { bills: [bill('hsbc', '2026-06-23', 0), bill('cimb', '2026-06-17', -15)], today: '2026-06-22' }
     });
@@ -65,8 +66,43 @@ describe('BillsDue', () => {
       expect(li.textContent).not.toContain('Overdue');
       expect(li.querySelector('[data-urgent="true"]')).toBeNull();
       expect(li.querySelector('[style*="--danger-text"]')).toBeNull();
-      expect(li.querySelector('.paidbtn')).toBeNull();
+      expect(li.querySelector('.paybtn')).toBeNull();
     }
+  });
+
+  // The Pay sheet: one action per bill, so no two cards' copy buttons share the list.
+  describe('the Pay button', () => {
+    afterEach(() => {
+      closeSheet();
+      paid.keys.clear();
+    });
+
+    it('gives each owed bill exactly one Pay button and no copy button', () => {
+      const { container } = render(BillsDue, {
+        props: { bills: [bill('cimb', '2026-06-25'), bill('rhb', '2026-06-28')], today: '2026-06-22' }
+      });
+      for (const li of container.querySelectorAll('li')) {
+        expect(li.querySelectorAll('button').length).toBe(1);
+        expect(li.querySelector('.paybtn')).toBeTruthy();
+        expect(li.querySelector('.cardcopy')).toBeNull();
+      }
+    });
+
+    it('opens the sheet for THAT bill, named in its label', () => {
+      const { getByRole } = render(BillsDue, {
+        props: { bills: [bill('cimb', '2026-06-25'), bill('rhb', '2026-06-28')], today: '2026-06-22' }
+      });
+      getByRole('button', { name: 'Pay RHB' }).click();
+      expect(sheet.target).toEqual({ kind: 'bill', bank: 'rhb', month: '2026-06' });
+    });
+
+    it('keeps a paid bill tappable, so the sheet can undo it', () => {
+      paid.keys.add('cimb|2026-06');
+      const { getByRole } = render(BillsDue, { props: { bills: [bill('cimb', '2026-06-25')], today: '2026-06-22' } });
+      const btn = getByRole('button', { name: /CIMB paid/ });
+      expect(btn.textContent).toContain('Paid');
+      expect(btn.getAttribute('style') ?? '').not.toContain('opacity');
+    });
   });
 
   it('shows a placeholder when there are no bills', () => {

@@ -14,6 +14,7 @@
   import TopBar from '$lib/components/TopBar.svelte';
   import Dashboard from '$lib/components/Dashboard.svelte';
   import Toast from '$lib/components/Toast.svelte';
+  import PaySheet from '$lib/components/PaySheet.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import SyncStatus from '$lib/components/SyncStatus.svelte';
   import SearchOverlay from '$lib/components/SearchOverlay.svelte';
@@ -88,6 +89,7 @@
 
 <!-- App-wide overlays, available in every state (loading/error/ready). -->
 <Toast />
+<PaySheet />
 <SearchOverlay />
 
 {#if meta.status === 'ready'}

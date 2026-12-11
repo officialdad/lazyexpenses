@@ -1,5 +1,5 @@
 import { base } from '$app/paths';
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { toast } from './toast.svelte';
 import { FRESH } from './fresh';
 
@@ -11,11 +11,36 @@ const POST = base + '/api/paid';
 const key = (bank: string, sm: string) => `${bank}|${sm}`;
 
 const _keys = new SvelteSet<string>();
+// key -> the paid state the list was SORTED with before a toggle. While a key sits here
+// sortBills keeps the row in its old slot, so a toggle never slides another card's bill
+// under the thumb. Released when the Undo toast closes.
+const _held = new SvelteMap<string, boolean>();
+const _release = new Map<string, ReturnType<typeof setTimeout>>();
 
 export const paid = {
   /** Reactive set of `bank|statement_month` keys — consumed by sortBills. */
   get keys(): SvelteSet<string> {
     return _keys;
+  },
+
+  /** Keys whose row order is pinned, with the paid state to sort them by. */
+  get held(): SvelteMap<string, boolean> {
+    return _held;
+  },
+
+  /** Pin a bill's row where it is for `ms`. A second hold on the same key keeps the
+   *  first sort state, so a quick Undo lands the row back exactly where it was. */
+  hold(bank: string, sm: string, ms: number): void {
+    const k = key(bank, sm);
+    if (!_held.has(k)) _held.set(k, _keys.has(k));
+    clearTimeout(_release.get(k));
+    _release.set(
+      k,
+      setTimeout(() => {
+        _held.delete(k);
+        _release.delete(k);
+      }, ms)
+    );
   },
 
   has(bank: string, sm: string): boolean {

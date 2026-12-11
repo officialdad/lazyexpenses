@@ -1,17 +1,17 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
-  import CardCopy from '$lib/components/CardCopy.svelte';
   import { app } from '$lib/data';
   import { sortBills } from '$lib/bills';
   import { prettyCard, todayMYT } from '$lib/cardpick';
   import { bankColor, CARD_ICON } from '$lib/banks';
   import { paid } from '$lib/paid.svelte';
   import { push, togglePush } from '$lib/push.svelte';
+  import { openBill } from '$lib/paysheet.svelte';
   import { rm } from '$lib/fmt';
   import type { Bill } from '$lib/types';
 
   let { bills = app.bills, today = todayMYT() }: { bills?: Bill[]; today?: string } = $props();
-  const rows = $derived(sortBills(bills, today, paid.keys));
+  const rows = $derived(sortBills(bills, today, paid.keys, paid.held));
 </script>
 
 <section aria-label="Bills due" class="border p-3" style="border-color:var(--divider)">
@@ -52,15 +52,13 @@
         {@const over = b.urgent && b.days != null && b.days < 0}
         <li
           class="flex items-center gap-3 py-2 border-b"
-          style="border-color:var(--divider); opacity:{b.paid ? 0.45 : 1}"
+          style="border-color:var(--divider)"
         >
-          <span class="shrink-0" style="color:{bankColor(b.bank)}"><Icon name={CARD_ICON} size={20} /></span>
+          <!-- A paid bill dims its details, never its button: the button is how you undo. -->
+          <span class="shrink-0" style="color:{bankColor(b.bank)};opacity:{b.paid ? 0.45 : 1}"><Icon name={CARD_ICON} size={20} /></span>
 
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-1">
-              <span class="truncate font-bold" style="color:var(--text)">{prettyCard(b.bank)}</span>
-              <CardCopy card={b.bank} size={14} />
-            </div>
+          <div class="flex-1 min-w-0" style="opacity:{b.paid ? 0.45 : 1}">
+            <div class="truncate font-bold" style="color:var(--text)">{prettyCard(b.bank)}</div>
             <div
               class="flex items-center gap-1 text-[12px] tnum"
               style="color:{over || b.urgent ? 'var(--danger-text)' : 'var(--muted)'}"
@@ -80,7 +78,7 @@
             </div>
           </div>
 
-          <div class="shrink-0 text-right">
+          <div class="shrink-0 text-right" style="opacity:{b.paid ? 0.45 : 1}">
             <div class="tnum" style="color:var(--text);{b.paid ? 'text-decoration:line-through' : ''}">
               {#if b.current_balance == null}—{:else if b.current_balance < 0}{rm(-b.current_balance, true)} CR{:else}{rm(b.current_balance, true)}{/if}
             </div>
@@ -89,16 +87,17 @@
             {/if}
           </div>
 
+          <!-- One action per bill, opening a sheet for that one card: copy, amount and
+               Mark paid all live there, so no two cards' copy buttons share the screen. -->
           {#if b.owed}
             <button
               type="button"
-              class="paidbtn shrink-0 text-[11px] underline cursor-pointer bg-transparent border-0 p-0"
-              style="color:{b.paid ? 'var(--muted)' : 'var(--accent)'}"
-              aria-pressed={b.paid}
-              aria-label="{b.paid ? 'Mark unpaid' : 'Mark paid'}: {prettyCard(b.bank)}"
-              onclick={() => paid.toggle(b.bank, b.statement_month)}
+              class="paybtn shrink-0"
+              class:paid={b.paid}
+              aria-label={b.paid ? `${prettyCard(b.bank)} paid: open to copy or undo` : `Pay ${prettyCard(b.bank)}`}
+              onclick={() => openBill(b.bank, b.statement_month)}
             >
-              {b.paid ? '✓ Paid' : 'Mark paid'}
+              {#if b.paid}<Icon name="check" size={16} />Paid{:else}<Icon name="bank-transfer" size={16} />Pay{/if}
             </button>
           {/if}
         </li>
@@ -109,16 +108,28 @@
 
 <style>
   .remindbtn:focus-visible,
-  .paidbtn:focus-visible {
+  .paybtn:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
-  .paidbtn {
-    position: relative;
+  .paybtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 72px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
   }
-  .paidbtn::before {
-    content: '';
-    position: absolute;
-    inset: -14px;
+  .paybtn.paid {
+    border-color: var(--divider2);
+    background: transparent;
+    color: var(--muted);
   }
 </style>
