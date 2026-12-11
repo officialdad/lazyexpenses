@@ -49,7 +49,7 @@
   {:else}
     <ul class="text-sm">
       {#each rows as b (b.bank)}
-        {@const over = !b.paid && b.days != null && b.days < 0}
+        {@const over = b.urgent && b.days != null && b.days < 0}
         <li
           class="flex items-center gap-3 py-2 border-b"
           style="border-color:var(--divider); opacity:{b.paid ? 0.45 : 1}"
@@ -66,9 +66,11 @@
               style="color:{over || b.urgent ? 'var(--danger-text)' : 'var(--muted)'}"
               data-urgent={b.urgent}
             >
-              {#if over}
+              {#if !b.owed}
+                {b.current_balance != null && b.current_balance < 0 ? 'In credit' : 'Nothing to pay'}
+              {:else if over}
                 <span class="inline-flex" style="color:var(--danger-text)"><Icon name="alert-circle" size={13} /></span>Overdue
-              {:else if !b.paid && b.days === 0}
+              {:else if b.urgent && b.days === 0}
                 due today
               {:else if b.payment_due_date}
                 {b.payment_due_date}{#if b.days != null && b.days > 0} · {b.days}d{/if}
@@ -80,23 +82,25 @@
 
           <div class="shrink-0 text-right">
             <div class="tnum" style="color:var(--text);{b.paid ? 'text-decoration:line-through' : ''}">
-              {b.current_balance == null ? '—' : rm(b.current_balance, true)}
+              {#if b.current_balance == null}—{:else if b.current_balance < 0}{rm(-b.current_balance, true)} CR{:else}{rm(b.current_balance, true)}{/if}
             </div>
             {#if b.minimum_payment != null}
               <div class="tnum text-[11px]" style="color:var(--muted)">min {rm(b.minimum_payment, true)}</div>
             {/if}
           </div>
 
-          <button
-            type="button"
-            class="paidbtn shrink-0 text-[11px] underline cursor-pointer bg-transparent border-0 p-0"
-            style="color:{b.paid ? 'var(--muted)' : 'var(--accent)'}"
-            aria-pressed={b.paid}
-            aria-label="{b.paid ? 'Mark unpaid' : 'Mark paid'}: {prettyCard(b.bank)}"
-            onclick={() => paid.toggle(b.bank, b.statement_month)}
-          >
-            {b.paid ? '✓ Paid' : 'Mark paid'}
-          </button>
+          {#if b.owed}
+            <button
+              type="button"
+              class="paidbtn shrink-0 text-[11px] underline cursor-pointer bg-transparent border-0 p-0"
+              style="color:{b.paid ? 'var(--muted)' : 'var(--accent)'}"
+              aria-pressed={b.paid}
+              aria-label="{b.paid ? 'Mark unpaid' : 'Mark paid'}: {prettyCard(b.bank)}"
+              onclick={() => paid.toggle(b.bank, b.statement_month)}
+            >
+              {b.paid ? '✓ Paid' : 'Mark paid'}
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>

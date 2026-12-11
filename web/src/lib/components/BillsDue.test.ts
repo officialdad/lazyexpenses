@@ -49,6 +49,26 @@ describe('BillsDue', () => {
     }
   });
 
+  // A statement in credit still prints a due date; it must not read as a bill to pay.
+  it('shows a zero or credit balance as nothing to pay: no red, no Overdue, no Mark paid', () => {
+    const { container } = render(BillsDue, {
+      props: { bills: [bill('hsbc', '2026-06-23', 0), bill('cimb', '2026-06-17', -15)], today: '2026-06-22' }
+    });
+    const items = [...container.querySelectorAll('li')];
+    const by = Object.fromEntries(items.map((li) => [li.textContent!.includes('HSBC') ? 'hsbc' : 'cimb', li]));
+    expect(by.hsbc.textContent).toContain('Nothing to pay');
+    expect(by.hsbc.textContent).toContain('RM0.00');
+    expect(by.cimb.textContent).toContain('In credit');
+    expect(by.cimb.textContent).toContain('RM15.00 CR');
+    expect(by.cimb.textContent).not.toContain('-RM');
+    for (const li of items) {
+      expect(li.textContent).not.toContain('Overdue');
+      expect(li.querySelector('[data-urgent="true"]')).toBeNull();
+      expect(li.querySelector('[style*="--danger-text"]')).toBeNull();
+      expect(li.querySelector('.paidbtn')).toBeNull();
+    }
+  });
+
   it('shows a placeholder when there are no bills', () => {
     const { getByText } = render(BillsDue, { props: { bills: [], today: '2026-06-22' } });
     getByText('No bills yet.');

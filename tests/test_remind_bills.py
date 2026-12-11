@@ -33,6 +33,17 @@ def test_nulls_are_skipped_not_defaulted():
     assert due_soon([_bill("maybank", "2026-08-20", bal=None)], TODAY, 3) == []
 
 
+def test_a_zero_or_credit_balance_is_never_reminded():
+    """HSBC prints a credit balance as 0.00, CIMB prints it with CR (negative here).
+    Both statements still carry a due date, and neither asks for money."""
+    bills = [_bill("hsbc", "2026-08-21", bal=0.0), _bill("cimb", "2026-08-18", bal=-15.0),
+             _bill("sc", "2026-08-21", bal=0.01)]
+    assert [b["bank"] for b in due_soon(bills, TODAY, 3)] == ["sc"]
+    with tempfile.TemporaryDirectory() as d:
+        state = os.path.join(d, "reminded.json")
+        assert remind_bills.run(bills[:2], (), state, TODAY, days=3, dry=True) == []
+
+
 def test_paid_and_already_sent_are_excluded():
     b = _bill("alliance", "2026-08-21")
     assert due_soon([b], TODAY, 3, paid={bill_key(b)}) == []
@@ -157,6 +168,17 @@ def test_arrived_message_says_what_is_missing_rather_than_skipping():
     assert "unknown" in t and "?" in t       # no due date, no balance, still announced
 
 
+def test_arrived_message_for_a_credit_statement_says_nothing_to_pay():
+    zero = remind_bills.arrived_message(_bill("hsbc", "2026-08-30", bal=0.0))
+    credit = remind_bills.arrived_message(_bill("cimb", "2026-08-30", bal=-15.0))
+    for t in (zero, credit):
+        assert "Nothing to pay for 2026-08" in t and "Due" not in t, t
+    assert "RM <code>15.00</code> in credit" in credit and "-15" not in credit, credit
+    assert "in credit" not in zero, zero
+    owed = remind_bills.arrived_message(_bill("sc", "2026-08-30", bal=20.0))
+    assert "Due 2026-08-30" in owed and "Nothing" not in owed, owed
+
+
 def test_announce_sends_only_for_a_bill_that_was_not_there_before():
     sent = []
     real, remind_bills.send = remind_bills.send, sent.append
@@ -215,6 +237,7 @@ if __name__ == "__main__":
     test_window()
     test_overdue_included_and_sorted_first()
     test_nulls_are_skipped_not_defaulted()
+    test_a_zero_or_credit_balance_is_never_reminded()
     test_paid_and_already_sent_are_excluded()
     test_default_template_renders_bank_amount_and_due()
     test_custom_template_gets_every_field()
@@ -224,6 +247,7 @@ if __name__ == "__main__":
     test_a_failed_send_does_not_lose_the_ones_already_sent()
     test_send_keeps_the_telegram_description()
     test_arrived_message_says_what_is_missing_rather_than_skipping()
+    test_arrived_message_for_a_credit_statement_says_nothing_to_pay()
     test_announce_sends_only_for_a_bill_that_was_not_there_before()
     test_announce_is_silent_about_a_backfilled_old_statement()
     test_the_two_events_do_not_share_a_key()

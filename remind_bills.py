@@ -75,16 +75,26 @@ def template():
     return settings.get("REMIND_TEMPLATE") or DEFAULT_TEMPLATE
 
 
+def owes(bill):
+    """True when the statement asks for money. A zero or credit (negative) balance asks
+    for none, though the bank still prints a due date on it: HSBC prints a credit
+    balance as 0.00, CIMB and Alliance print it with CR. A null balance is unknown, so
+    it is not treated as settled."""
+    bal = bill.get("current_balance")
+    return bal is None or bal > 0
+
+
 def due_soon(bills, today, days=None, paid=(), sent=()):
     """Bills due within `days` (overdue included), soonest first.
 
     Pure. A null due date or null balance is SKIPPED, never defaulted to today —
-    parse.py emits None when it could not find one rather than guessing."""
+    parse.py emits None when it could not find one rather than guessing. A zero or
+    credit balance is skipped too: there is nothing to pay."""
     days = remind_days() if days is None else days
     out = []
     for b in bills:
         due, bal = b.get("payment_due_date"), b.get("current_balance")
-        if not due or bal is None:
+        if not due or bal is None or not owes(b):
             continue
         k = bill_key(b)
         if k in paid or k in sent:
@@ -123,6 +133,13 @@ ARRIVED_TEMPLATE = (
     "\u231b Due {due}"
 )
 ARRIVED_FIELDS = "bank, amount, due, month"
+# A statement in credit still arrives and is still news, but "Due <date>" would read as
+# a bill. `amount` is the credit as a positive figure here.
+ARRIVED_NOTHING_DUE_TEMPLATE = (
+    "<b>New {bank} statement</b>\n\n"
+    "\U0001f4b3 Nothing to pay for {month}"
+)
+ARRIVED_IN_CREDIT_TEMPLATE = ARRIVED_NOTHING_DUE_TEMPLATE + " (RM <code>{amount}</code> in credit)"
 
 
 def arrived_key(b):
@@ -137,6 +154,9 @@ def arrived_message(bill, tmpl=None):
     statement - parse.py emits None when it found none, and "a statement arrived" is
     still worth hearing without one."""
     bal = bill.get("current_balance")
+    if tmpl is None and not owes(bill):
+        tmpl = ARRIVED_IN_CREDIT_TEMPLATE if bal < 0 else ARRIVED_NOTHING_DUE_TEMPLATE
+        bal = abs(bal)
     fields = {
         "bank": bill["bank"].upper(),
         "amount": f"{bal:,.2f}" if bal is not None else "?",
