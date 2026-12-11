@@ -213,11 +213,6 @@ def grab(text, pat):
     return num(m.group(1)) if m else None
 
 
-def sum_all(text, pat):
-    vals = [num(m) for m in re.findall(pat, text, re.I)]
-    return round(sum(vals), 2) if vals else None
-
-
 def first_all(text, pat):
     m = re.findall(pat, text, re.I)
     return num(m[0]) if m else None
@@ -260,8 +255,12 @@ def recon_balances(bank, text):
                 bals.append(-num(sb) if sb.endswith('CR') else num(sb))
         cur = round(sum(bals), 2) if bals else None
     elif bank == 'rhb':
-        prev = sum_all(text, r'OPENING\s+BALANCE\s*/?\s*BAKI\s*MULA\s+([\d,]+\.\d{2})')
-        cur = first_all(text, r'(?:Outstanding\s+Balance|Baki\s+Terkini)[^\n]*?([\d,]+\.\d{2})')
+        # A trailing " CR" = credit balance, printed after an overpayment. Unsigned, the
+        # bill showed the credit as money owed and the recon was off by 2x the balance.
+        prev = sum_signed(text, r'OPENING\s+BALANCE\s*/?\s*BAKI\s*MULA\s+([\d,]+\.\d{2})[ \t]*(CR)?')
+        m = re.search(r'(?:Outstanding\s+Balance|Baki\s+Terkini)[^\n]*?([\d,]+\.\d{2})[ \t]*(CR)?',
+                      text, re.I)
+        cur = (-num(m.group(1)) if m.group(2) else num(m.group(1))) if m else None
     elif bank == 'alliance':
         # multi-card: sum per-card balances. A trailing "CR" = credit (negative) balance
         # (the virtual card often sits in credit) -> negate, else recon is off by 2x.

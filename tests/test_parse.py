@@ -58,6 +58,21 @@ def test_overrides_beat_the_keyword_map_and_survive_ref_tokens():
         assert load_overrides(os.path.join(d, "absent.json")) == {}
 
 
+def test_rhb_credit_balance_is_negative():
+    """RHB prints a credit balance unsigned with a separate trailing CR. Read as owed,
+    the bills view asked for a payment the card did not need."""
+    from parse import recon_balances
+    text = ("OPENING BALANCE / BAKI MULA 12.50 CR\n"
+            "OPENING BALANCE / BAKI MULA 0.00\n"
+            "TOTAL OUTSTANDING BALANCE / JUMLAH BAKI TERKINI 40.00 CR\n")
+    assert recon_balances("rhb", text) == (-12.5, -40.0)
+    text = ("OPENING BALANCE / BAKI MULA 12.50\n"
+            "OPENING BALANCE / BAKI MULA 3.00\n"
+            "TOTAL OUTSTANDING BALANCE / JUMLAH BAKI TERKINI 40.00\n"
+            "CREDIT LIMIT 5,000.00\n")
+    assert recon_balances("rhb", text) == (15.5, 40.0)
+
+
 def test_every_category_has_a_colour_and_an_icon():
     """The confirmation dropdown is built from dashboard.COLORS while /api/cats validates
     against parse.CATS. They must name the same taxonomy, or the UI offers a category the
@@ -74,5 +89,6 @@ if __name__ == "__main__":
     test_due_date_null_when_absent()
     test_recon_row_has_due()
     test_overrides_beat_the_keyword_map_and_survive_ref_tokens()
+    test_rhb_credit_balance_is_negative()
     test_every_category_has_a_colour_and_an_icon()
     print("OK")

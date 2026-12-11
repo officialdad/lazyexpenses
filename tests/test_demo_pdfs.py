@@ -114,6 +114,13 @@ def main():
         assert al, "alliance date-above-row pairing produced no transactions"
         assert _close(al_meta["prev"] + al_meta["debit"] - al_meta["credit"], al_meta["cur"])
 
+        # ---- RHB: an overpaid statement closes in credit with a trailing " CR", and the
+        #      next one opens in credit. Read unsigned, the credit shows as a bill owed ----
+        rhb_credit, _ = parsed[f"rhb_demo_{months[-2]}.pdf"]
+        assert _close(rhb_credit["cur"], -demo.RHB_OVERPAY), f'rhb cur {rhb_credit["cur"]}'
+        rhb_next, _ = parsed[f"rhb_demo_{newest}.pdf"]
+        assert _close(rhb_next["prev"], -demo.RHB_OVERPAY), f'rhb prev {rhb_next["prev"]}'
+
         # ---- CIMB is genuinely paginated: summary page, then transaction pages ----
         pages = {p for p, _, _ in parse.all_rows(os.path.join(d, f"cimb_demo_{newest}.pdf"))}
         assert len(pages) > 1, f"cimb statement should span pages, got {len(pages)}"
